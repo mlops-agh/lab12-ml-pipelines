@@ -19,6 +19,8 @@ def extract(data_interval_start=None, data_interval_end=None):
         },
     )
 
+    df = df.drop_duplicates()
+
     buffer = io.BytesIO()
     df.to_parquet(buffer, index=False)
     buffer.seek(0)
@@ -82,7 +84,6 @@ def publish(source_bucket_key: str):
     tags=["bikes"],
 )
 def bike_ingest():
-    validate(extract())
     publish(validate(extract()))
 
 
