@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from airflow.providers.amazon.aws.sensors.s3 import S3KeySensor
 from airflow.sdk import dag, task
@@ -10,6 +10,14 @@ ML_ENV = {
     "expect_airflow": False,
     "venv_cache_path": "/opt/airflow/venv-cache",
 }
+
+
+def alert_on_failure(context):
+    ti = context["ti"]
+    print(
+        f"ALERT: DAG {ti.dag_id}, task {ti.task_id} failed, data interval "
+        f"{context.get('data_interval_start')} - {context.get('data_interval_end')}"
+    )
 
 
 @task.virtualenv(**ML_ENV)
@@ -64,6 +72,13 @@ def promote(best: dict) -> int:
     catchup=False,
     max_active_runs=1,
     tags=["bikes"],
+    default_args={
+        "retries": 2,
+        "retry_delay": timedelta(seconds=10),
+        "retry_exponential_backoff": 2.0,
+        "execution_timeout": timedelta(minutes=5),
+        "on_failure_callback": alert_on_failure,
+    },
 )
 def bike_training():
     wait_for_data = S3KeySensor(

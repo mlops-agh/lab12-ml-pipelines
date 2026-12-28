@@ -1,7 +1,15 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from airflow.sdk import dag, task
 from airflow.timetables.interval import CronDataIntervalTimetable
+
+
+def alert_on_failure(context):
+    ti = context["ti"]
+    print(
+        f"ALERT: DAG {ti.dag_id}, task {ti.task_id} failed, data interval "
+        f"{context.get('data_interval_start')} - {context.get('data_interval_end')}"
+    )
 
 
 @task
@@ -33,7 +41,7 @@ def extract(data_interval_start=None, data_interval_end=None):
     return key
 
 
-@task
+@task(retries=0)
 def validate(key: str, data_interval_start=None, data_interval_end=None):
     import io
     import pandas as pd
@@ -82,6 +90,13 @@ def publish(source_bucket_key: str):
     catchup=False,
     max_active_runs=4,
     tags=["bikes"],
+    default_args={
+        "retries": 2,
+        "retry_delay": timedelta(seconds=10),
+        "retry_exponential_backoff": 2.0,
+        "execution_timeout": timedelta(minutes=5),
+        "on_failure_callback": alert_on_failure,
+    },
 )
 def bike_ingest():
     publish(validate(extract()))
